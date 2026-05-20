@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Hand Tracking Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --cyan:#00ffea;
+  --red:#ff003c;
+  --gold:#ffd700;
+  --purple:#a855f7;
+  --bg:#000;
+}
+
+body{
+  overflow:hidden;
+  background:#000;
+  font-family:'Share Tech Mono',monospace;
+  color:var(--cyan);
+}
+
+video{display:none}
+
+canvas{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+}
+
+/* HUD Overlay */
+#hud{
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:10;
+}
+
+/* Top bar */
+#topbar{
+  position:absolute;
+  top:0;left:0;right:0;
+  height:60px;
+  background:linear-gradient(180deg,rgba(0,0,0,0.85) 0%,transparent 100%);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 24px;
+  border-bottom:1px solid rgba(0,255,234,0.15);
+}
+
+#title{
+  font-family:'Orbitron',sans-serif;
+  font-size:18px;
+  font-weight:900;
+  letter-spacing:4px;
+  color:var(--cyan);
+  text-shadow:0 0 20px var(--cyan);
+}
+
+#status-lights{
+  display:flex;
+  gap:12px;
+  align-items:center;
+}
+
+.status-dot{
+  width:8px;height:8px;
+  border-radius:50%;
+  background:var(--cyan);
+  box-shadow:0 0 8px var(--cyan);
+  animation:pulse-dot 1.5s ease-in-out infinite;
+}
+.status-dot.off{background:#333;box-shadow:none;animation:none}
+.status-dot.red{background:var(--red);box-shadow:0 0 8px var(--red)}
+
+@keyframes pulse-dot{
+  0%,100%{opacity:1}
+  50%{opacity:0.3}
+}
+
+#clock{
+  font-size:13px;
+  letter-spacing:2px;
+  opacity:0.7;
+}
+
+/* Left panel */
+#left-panel{
+  position:absolute;
+  top:80px;left:20px;
+  width:200px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+
+.panel-box{
+  background:rgba(0,0,0,0.7);
+  border:1px solid rgba(0,255,234,0.2);
+  border-left:3px solid var(--cyan);
+  padding:12px 14px;
+  backdrop-filter:blur(8px);
+}
+
+.panel-label{
+  font-size:9px;
+  letter-spacing:3px;
+  opacity:0.5;
+  margin-bottom:6px;
+  text-transform:uppercase;
+}
+
+.panel-value{
+  font-family:'Orbitron',sans-serif;
+  font-size:20px;
+  font-weight:700;
+  color:#fff;
+  text-shadow:0 0 10px var(--cyan);
+}
+
+.panel-value.small{font-size:13px;line-height:1.8}
+
+/* Gesture badge */
+#gesture-display{
+  position:absolute;
+  top:80px;right:20px;
+  width:190px;
+  background:rgba(0,0,0,0.75);
+  border:1px solid rgba(168,85,247,0.3);
+  border-right:3px solid var(--purple);
+  padding:14px;
+  backdrop-filter:blur(8px);
+  transition:all 0.3s;
+}
+
+#gesture-name{
+  font-family:'Orbitron',sans-serif;
+  font-size:15px;
+  font-weight:700;
+  color:var(--purple);
+  text-shadow:0 0 15px var(--purple);
+  letter-spacing:2px;
+  min-height:22px;
+}
+
+#gesture-sub{
+  font-size:10px;
+  opacity:0.5;
+  margin-top:4px;
+  letter-spacing:2px;
+}
+
+/* Corner brackets */
+.corner{
+  position:absolute;
+  width:28px;height:28px;
+}
+.corner.tl{top:70px;left:14px;border-top:2px solid var(--cyan);border-left:2px solid var(--cyan)}
+.corner.tr{top:70px;right:14px;border-top:2px solid var(--cyan);border-right:2px solid var(--cyan)}
+.corner.bl{bottom:14px;left:14px;border-bottom:2px solid var(--cyan);border-left:2px solid var(--cyan)}
+.corner.br{bottom:14px;right:14px;border-bottom:2px solid var(--cyan);border-right:2px solid var(--cyan)}
+
+/* Bottom bar */
+#bottombar{
+  position:absolute;
+  bottom:0;left:0;right:0;
+  height:50px;
+  background:linear-gradient(0deg,rgba(0,0,0,0.85) 0%,transparent 100%);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:40px;
+  border-top:1px solid rgba(0,255,234,0.1);
+}
+
+.bottom-item{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:11px;
+  letter-spacing:2px;
+  opacity:0.6;
+}
+
+.bottom-item span{
+  width:6px;height:6px;border-radius:50%;
+  background:var(--cyan);
+}
+
+/* Loading screen */
+#loading{
+  position:fixed;
+  inset:0;
+  background:#000;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  z-index:100;
+  gap:24px;
+  transition:opacity 0.8s;
+}
+
+#loading.hidden{opacity:0;pointer-events:none}
+
+#loading-title{
+  font-family:'Orbitron',sans-serif;
+  font-size:28px;
+  font-weight:900;
+  letter-spacing:8px;
+  color:var(--cyan);
+  text-shadow:0 0 40px var(--cyan);
+}
+
+#loading-bar-wrap{
+  width:300px;height:3px;
+  background:rgba(0,255,234,0.1);
+  border-radius:2px;
+  overflow:hidden;
+}
+
+#loading-bar{
+  height:100%;
+  background:var(--cyan);
+  box-shadow:0 0 12px var(--cyan);
+  width:0%;
+  transition:width 0.3s;
+}
+
+#loading-text{
+  font-size:11px;
+  letter-spacing:3px;
+  opacity:0.5;
+}
+
+/* FPS counter */
+#fps{
+  position:absolute;
+  bottom:60px;right:20px;
+  font-size:11px;
+  letter-spacing:2px;
+  opacity:0.4;
+}
+
+/* Scan line effect */
+#scanlines{
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:5;
+  background:repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.03) 2px,
+    rgba(0,0,0,0.03) 4px
+  );
+}
+</style>
+</head>
+<body>
+
+<div id="scanlines"></div>
+
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas"></canvas>
+
+<!-- Loading Screen -->
+<div id="loading">
+  <div id="loading-title">TAIMAN·TRACK</div>
+  <div id="loading-bar-wrap"><div id="loading-bar"></div></div>
+  <div id="loading-text">INITIALIZING NEURAL ENGINE...</div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <!-- Corners -->
+  <div class="corner tl"></div>
+  <div class="corner tr"></div>
+  <div class="corner bl"></div>
+  <div class="corner br"></div>
+
+  <!-- Top bar -->
+  <div id="topbar">
+    <div id="title">TAIMAN ·TRACK PRO</div>
+    <div id="status-lights">
+      <div class="status-dot off" id="cam-dot"></div>
+      <div id="clock">--:--:--</div>
+    </div>
+  </div>
+
+  <!-- Left panel -->
+  <div id="left-panel">
+    <div class="panel-box">
+      <div class="panel-label">Hands Detected</div>
+      <div class="panel-value" id="hand-count">0</div>
+    </div>
+    <div class="panel-box">
+      <div class="panel-label">Landmarks</div>
+      <div class="panel-value" id="landmark-count">0</div>
+    </div>
+    <div class="panel-box">
+      <div class="panel-label">Index Finger</div>
+      <div class="panel-value small" id="finger-pos">X: —<br>Y: —</div>
+    </div>
+    <div class="panel-box">
+      <div class="panel-label">Confidence</div>
+      <div class="panel-value" id="conf-val">—</div>
+    </div>
+  </div>
+
+  <!-- Gesture display -->
+  <div id="gesture-display">
+    <div class="panel-label">Gesture</div>
+    <div id="gesture-name">SCANNING...</div>
+    <div id="gesture-sub">AWAITING INPUT</div>
+  </div>
+
+  <!-- FPS -->
+  <div id="fps">FPS: —</div>
+
+  <!-- Bottom bar -->
+  <div id="bottombar">
+    <div class="bottom-item"><span></span> MEDIAPIPE v0.10</div>
+    <div class="bottom-item"><span></span> 21 LANDMARKS / HAND</div>
+    <div class="bottom-item"><span></span> REAL-TIME DETECTION</div>
+  </div>
+</div>
+
+<script type="module">
+import {
+  HandLandmarker,
+  FilesetResolver
+} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0";
+
+/* ── DOM refs ─────────────────────────────── */
+const video        = document.getElementById("video");
+const canvas       = document.getElementById("canvas");
+const ctx          = canvas.getContext("2d");
+const loading      = document.getElementById("loading");
+const loadingBar   = document.getElementById("loading-bar");
+const loadingText  = document.getElementById("loading-text");
+const camDot       = document.getElementById("cam-dot");
+const handCount    = document.getElementById("hand-count");
+const landmarkCount= document.getElementById("landmark-count");
+const fingerPos    = document.getElementById("finger-pos");
+const confVal      = document.getElementById("conf-val");
+const gestureName  = document.getElementById("gesture-name");
+const gestureSub   = document.getElementById("gesture-sub");
+const fpsEl        = document.getElementById("fps");
+const clockEl      = document.getElementById("clock");
+
+/* ── Canvas resize ────────────────────────── */
+function resize(){
+  canvas.width  = innerWidth;
+  canvas.height = innerHeight;
+}
+resize();
+addEventListener("resize", resize);
+
+/* ── Clock ────────────────────────────────── */
+setInterval(()=>{
+  clockEl.textContent = new Date().toLocaleTimeString("en-GB");
+}, 1000);
+
+/* ── Particles ────────────────────────────── */
+const particles = [];
+function spawnParticle(x, y, color="#00ffea"){
+  for(let i=0;i<3;i++){
+    particles.push({
+      x, y,
+      vx: (Math.random()-0.5)*4,
+      vy: (Math.random()-0.5)*4,
+      life: 1,
+      decay: 0.025 + Math.random()*0.03,
+      size: 2 + Math.random()*4,
+      color
+    });
+  }
+}
+
+function updateParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.x+=p.vx; p.y+=p.vy;
+    p.vy+=0.08;
+    p.vx*=0.97; p.vy*=0.97;
+    p.life-=p.decay;
+    if(p.life<=0) particles.splice(i,1);
+  }
+}
+
+function drawParticles(){
+  for(const p of particles){
+    ctx.globalAlpha=p.life;
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2);
+    ctx.fillStyle=p.color;
+    ctx.shadowBlur=10;
+    ctx.shadowColor=p.color;
+    ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.shadowBlur=0;
+}
+
+/* ── Trails ───────────────────────────────── */
+const trails = {};
+
+function updateTrail(id, x, y){
+  if(!trails[id]) trails[id]=[];
+  trails[id].push({x,y,t:Date.now()});
+  const now=Date.now();
+  trails[id]=trails[id].filter(p=>now-p.t<400);
+}
+
+function drawTrail(id, color){
+  const trail=trails[id];
+  if(!trail||trail.length<2) return;
+  ctx.beginPath();
+  ctx.moveTo(trail[0].x,trail[0].y);
+  for(let i=1;i<trail.length;i++) ctx.lineTo(trail[i].x,trail[i].y);
+  ctx.strokeStyle=color;
+  ctx.lineWidth=3;
+  ctx.lineCap="round";
+  ctx.lineJoin="round";
+  ctx.shadowBlur=15;
+  ctx.shadowColor=color;
+  const now=Date.now();
+  const alpha=(now-trail[trail.length-1].t)/400;
+  ctx.globalAlpha=1-alpha;
+  ctx.stroke();
+  ctx.globalAlpha=1;
+  ctx.shadowBlur=0;
+}
+
+/* ── Connections (hand skeleton) ──────────── */
+const CONNECTIONS=[
+  [0,1],[1,2],[2,3],[3,4],       // thumb
+  [0,5],[5,6],[6,7],[7,8],       // index
+  [0,9],[9,10],[10,11],[11,12],  // middle
+  [0,13],[13,14],[14,15],[15,16],// ring
+  [0,17],[17,18],[18,19],[19,20],// pinky
+  [5,9],[9,13],[13,17]           // palm
+];
+
+function drawConnections(landmarks, color){
+  ctx.save();
+  for(const [a,b] of CONNECTIONS){
+    const ax=landmarks[a].x*canvas.width;
+    const ay=landmarks[a].y*canvas.height;
+    const bx=landmarks[b].x*canvas.width;
+    const by=landmarks[b].y*canvas.height;
+    ctx.beginPath();
+    ctx.moveTo(ax,ay);
+    ctx.lineTo(bx,by);
+    ctx.strokeStyle=color;
+    ctx.lineWidth=2;
+    ctx.shadowBlur=8;
+    ctx.shadowColor=color;
+    ctx.globalAlpha=0.5;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ── Gesture detection ────────────────────── */
+function isFingerUp(lm, tip, pip){
+  return lm[tip].y < lm[pip].y;
+}
+
+function detectGesture(lm){
+  const thumb  = lm[4].x  < lm[3].x;  // simplified thumb check
+  const index  = isFingerUp(lm,8,6);
+  const middle = isFingerUp(lm,12,10);
+  const ring   = isFingerUp(lm,16,14);
+  const pinky  = isFingerUp(lm,20,18);
+
+  const ups=[index,middle,ring,pinky].filter(Boolean).length;
+
+  if(index && !middle && !ring && !pinky) return {name:"POINT",sub:"INDEX EXTENDED",color:"#ff003c"};
+  if(index && middle && !ring && !pinky)  return {name:"PEACE ✌",sub:"TWO FINGERS",color:"#00ffea"};
+  if(!index && !middle && !ring && !pinky)return {name:"FIST ✊",sub:"ALL CLOSED",color:"#ffd700"};
+  if(index && middle && ring && pinky)    return {name:"OPEN ✋",sub:"ALL FINGERS UP",color:"#a855f7"};
+  if(!index && !middle && !ring && pinky) return {name:"PINKY 🤙",sub:"PINKY OUT",color:"#f97316"};
+  if(index && !middle && !ring && pinky)  return {name:"ROCK 🤘",sub:"HORNS",color:"#ef4444"};
+  if(ups===3) return {name:"THREE",sub:"3 FINGERS",color:"#22c55e"};
+  return {name:"CUSTOM",sub:`${ups} FINGERS UP`,color:"#6b7280"};
+}
+
+/* ── FPS ──────────────────────────────────── */
+let lastTime=performance.now();
+let fps=0;
+let frameCount=0;
+
+/* ── Camera ───────────────────────────────── */
+async function setupCamera(){
+  loadingText.textContent="ACCESSING CAMERA...";
+  loadingBar.style.width="20%";
+  const stream = await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720}});
+  video.srcObject = stream;
+  camDot.classList.remove("off");
+  return new Promise(r=>{ video.onloadedmetadata=()=>r(video); });
+}
+
+/* ── Main ─────────────────────────────────── */
+async function main(){
+  await setupCamera();
+  video.play();
+
+  loadingText.textContent="LOADING NEURAL MODEL...";
+  loadingBar.style.width="50%";
+
+  const vision = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.0/wasm"
+  );
+
+  loadingBar.style.width="75%";
+  loadingText.textContent="BUILDING HAND LANDMARKER...";
+
+  const handLandmarker = await HandLandmarker.createFromOptions(vision,{
+    baseOptions:{
+      modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+    },
+    runningMode:"VIDEO",
+    numHands:2
+  });
+
+  loadingBar.style.width="100%";
+  loadingText.textContent="READY";
+  setTimeout(()=>loading.classList.add("hidden"),600);
+
+  const HAND_COLORS = ["#00ffea","#a855f7"];
+  const FINGER_COLORS = ["#ff003c","#ffd700"];
+
+  let lastGesture = "";
+
+  function render(){
+    const now = performance.now();
+    const dt = now - lastTime;
+    lastTime = now;
+    frameCount++;
+    if(frameCount%15===0) fps = Math.round(1000/dt);
+    fpsEl.textContent = `FPS: ${fps}`;
+
+    /* --- Draw mirrored camera --- */
+    ctx.save();
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+
+    /* --- Dim overlay for depth --- */
+    ctx.fillStyle="rgba(0,0,0,0.25)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    updateParticles();
+    drawParticles();
+
+    const results = handLandmarker.detectForVideo(video, now);
+
+    let totalLandmarks = 0;
+    let detected = 0;
+
+    if(results.landmarks && results.landmarks.length > 0){
+      detected = results.landmarks.length;
+      totalLandmarks = detected * 21;
+
+      let gesture=null;
+
+      results.landmarks.forEach((landmarks, hi) => {
+        const col  = HAND_COLORS[hi % HAND_COLORS.length];
+        const fcol = FINGER_COLORS[hi % FINGER_COLORS.length];
+
+        /* Mirror x coordinates */
+        const mirror = lm => ({ ...lm, x: 1 - lm.x });
+        const mlm = landmarks.map(mirror);
+
+        /* Skeleton */
+        drawConnections(mlm, col);
+
+        /* Landmarks */
+        mlm.forEach((pt, pi) => {
+          const x = pt.x * canvas.width;
+          const y = pt.y * canvas.height;
+          const isTip = [4,8,12,16,20].includes(pi);
+
+          ctx.beginPath();
+          ctx.arc(x, y, isTip?7:4, 0, Math.PI*2);
+          ctx.fillStyle = isTip ? "#fff" : col;
+          ctx.shadowBlur = isTip ? 20 : 10;
+          ctx.shadowColor = col;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        });
+
+        /* Index fingertip */
+        const tip = mlm[8];
+        const fx = tip.x * canvas.width;
+        const fy = tip.y * canvas.height;
+
+        updateTrail(`hand${hi}_index`, fx, fy);
+        drawTrail(`hand${hi}_index`, fcol);
+
+        /* Spawn occasional particles */
+        if(Math.random()<0.3) spawnParticle(fx, fy, fcol);
+
+        /* Target ring */
+        const r = 44;
+        ctx.beginPath();
+        ctx.arc(fx, fy, r, 0, Math.PI*2);
+        ctx.strokeStyle = fcol;
+        ctx.lineWidth = 3;
+        ctx.shadowBlur = 25;
+        ctx.shadowColor = fcol;
+        ctx.stroke();
+
+        /* Crosshair inside ring */
+        ctx.beginPath();
+        ctx.moveTo(fx-r*0.5, fy); ctx.lineTo(fx+r*0.5, fy);
+        ctx.moveTo(fx, fy-r*0.5); ctx.lineTo(fx, fy+r*0.5);
+        ctx.strokeStyle = fcol;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        /* Wrist label */
+        const wrist = mlm[0];
+        const wx = wrist.x * canvas.width;
+        const wy = wrist.y * canvas.height;
+        ctx.font = "bold 11px 'Share Tech Mono'";
+        ctx.fillStyle = col;
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = col;
+        ctx.fillText(`HAND ${hi+1}`, wx-24, wy+28);
+        ctx.shadowBlur = 0;
+
+        /* Gesture (use first hand) */
+        if(hi===0) gesture = detectGesture(mlm);
+
+        /* Finger coords in HUD */
+        if(hi===0){
+          const nx = Math.round(tip.x*100);
+          const ny = Math.round(tip.y*100);
+          fingerPos.innerHTML = `X: ${nx}%<br>Y: ${ny}%`;
+        }
+      });
+
+      /* Update gesture HUD */
+      if(gesture){
+        if(gesture.name !== lastGesture){
+          lastGesture = gesture.name;
+          gestureName.style.color = gesture.color;
+          gestureName.style.textShadow = `0 0 15px ${gesture.color}`;
+        }
+        gestureName.textContent = gesture.name;
+        gestureSub.textContent  = gesture.sub;
+      }
+
+      /* Confidence */
+      if(results.handedness && results.handedness[0]){
+        const sc = results.handedness[0][0]?.score;
+        confVal.textContent = sc ? (sc*100).toFixed(0)+"%" : "—";
+      }
+
+    } else {
+      gestureName.textContent = "NO HAND";
+      gestureSub.textContent  = "AWAITING INPUT";
+      gestureName.style.color = "#444";
+      gestureName.style.textShadow = "none";
+      fingerPos.innerHTML = "X: —<br>Y: —";
+      confVal.textContent = "—";
+    }
+
+    handCount.textContent     = detected;
+    landmarkCount.textContent = totalLandmarks;
+
+    requestAnimationFrame(render);
+  }
+
+  render();
+}
+
+main().catch(err=>{
+  document.getElementById("loading-text").textContent = "ERROR: "+err.message;
+  loadingBar.style.background = "#ff003c";
+});
+</script>
+</body>
+</html>
